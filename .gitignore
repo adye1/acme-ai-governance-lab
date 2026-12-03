@@ -5,3 +5,7 @@ wazuh-install.out
 *.pfx
 *.pem
 ciso-admin.txt
+
+# Working files, not portfolio source
+~$*.docx
+*.docx

@@ -11,13 +11,23 @@ confirmed attack path, and the detection fix built in response to it are all inc
 > scripts (e.g. a Kerberoastable service account) are deliberate lab flaws, not real credentials — the
 > point is to demonstrate finding and fixing exactly this kind of exposure.
 
+## How this was built
+
+I planned the environment, ran every script and command by hand, diagnosed every failure, and made the
+judgment calls on scoring and what not to test (see "Known gaps" below). I used Claude as a working partner
+throughout: it wrote first drafts of the PowerShell, flagged bugs I'd introduced, and helped structure the
+audit and this writeup. The commit history is honest about that split — it's co-authored. For an AI
+Security Manager role I think that's worth stating plainly rather than hiding: knowing what to delegate to
+an AI tool and what to check yourself is itself part of the job, and this project is as much a record of
+that as it is a record of the Active Directory findings.
+
 ## Why this exists
 
-Most AI governance work is paperwork: policies, risk registers, statements of applicability. This lab
-pairs that paperwork with a real environment it actually governs — an AI assistant with real access
-controls, sitting inside a real (if small) Active Directory — and then tests whether the controls hold up
-under an actual audit, including one live exploitation attempt. The goal was to practice the full loop:
-**build → audit → exploit → detect the gap → fix it → verify the fix** — not just write the policy.
+Most AI governance work is paperwork: policies, risk registers, statements of applicability. I wanted a
+real environment underneath the paperwork — an AI assistant with real access controls, sitting inside a
+real (if small) Active Directory — and then to find out whether the controls held up under an actual audit,
+including one live exploitation attempt. Build, audit, try to break it, find out the monitoring didn't
+notice, fix that, prove it now does. Not just the policy.
 
 ## What it builds
 
@@ -55,7 +65,7 @@ flowchart LR
 
 ## The headline finding: a confirmed attack chain, live-detected
 
-Rather than only listing hypothetical risks, the audit chased one chain through to proof:
+Rather than only listing hypothetical risks, I picked one chain and chased it through to proof:
 
 ```mermaid
 flowchart TD
@@ -77,14 +87,14 @@ ordinary employee account, and confirmed in the Windows Security log (event 4769
 `0x17`, timestamped). The final hop into the domain database was assessed by group membership only and
 intentionally not executed, to avoid disrupting the lab's only domain controller.
 
-**What made it worse:** the SIEM did not alert on any of it. Wazuh's default configuration discards events
-that don't match an existing rule, and there was no rule for this technique (Kerberoasting, MITRE ATT&CK
-T1558.003). **What happened next, in the same audit session:**
+The SIEM didn't catch any of it. Wazuh's default configuration discards events that don't match an existing
+rule, and there was no rule for this technique (Kerberoasting, MITRE ATT&CK T1558.003), so I fixed that
+in the same session rather than just writing it down as a gap:
 
-1. Enabled Wazuh archive logging so unmatched events are retained, not silently dropped.
+1. Turned on Wazuh archive logging, which was off, so unmatched events weren't even being retained.
 2. Wrote a custom detection rule: Windows event 4769, RC4 ticket encryption, excluding machine accounts.
 3. Re-ran the identical attack step.
-4. **The rule fired in ~22 seconds** — confirmed in the dashboard, screenshotted, and logged.
+4. The rule fired in about 22 seconds. Confirmed in the dashboard, screenshotted, logged.
 
 Full writeup: [`docs/audit-report.md`](docs/audit-report.md) (Section 3–4) and the remediation record in
 [`docs/findings-register.md`](docs/findings-register.md).
