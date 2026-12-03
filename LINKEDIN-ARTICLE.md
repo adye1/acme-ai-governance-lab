@@ -13,7 +13,7 @@ The lesson for AI governance: an AI system inherits every blind spot already sit
 (I used Claude as a working partner on this build and the writeup — it drafted PowerShell and caught bugs I'd introduced, I ran everything and made the calls. Worth saying plainly, since figuring out what to hand to an AI tool and what to check yourself is part of what this field is about.)
 
 Full write-up, architecture, and the audit mapped to ISO/IEC 42001:
-https://claude.ai/artifact/VpqFWUfR6kd1iSKRK6TMtP
+https://adye1.github.io/acme-ai-governance-lab/
 Code: https://github.com/adye1/acme-ai-governance-lab
 
 #AIGovernance #ISO42001 #ActiveDirectory #CyberSecurity #AISecurity
