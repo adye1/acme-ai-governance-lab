@@ -1,0 +1,20 @@
+# Open WebUI sign-in against Acme's Active Directory. Use after the Acme org is built:
+#   $env:LDAP_BIND_PASSWORD = '<svc_ldap password from acme-org\acme-users.csv>'
+#   docker compose -f docker-compose.yml -f docker-compose.ldap.yml up -d open-webui
+# Only members of GG-AI-Users may sign in (AI use policy enforced by the directory).
+# NOTE: LDAP on 389 is cleartext (a finding to raise in the lab: move to LDAPS 636 with a DC certificate).
+services:
+  open-webui:
+    environment:
+      ENABLE_PERSISTENT_CONFIG: "false"   # env vars override settings saved in the DB (the container first ran without LDAP)
+      ENABLE_LDAP: "true"
+      LDAP_SERVER_LABEL: "Acme AD"
+      LDAP_SERVER_HOST: "192.168.50.100"
+      LDAP_SERVER_PORT: "389"
+      LDAP_USE_TLS: "false"
+      LDAP_APP_DN: "CN=svc_ldap,OU=ServiceAccounts,OU=Acme,DC=acme,DC=local"
+      LDAP_APP_PASSWORD: "${LDAP_BIND_PASSWORD:?set LDAP_BIND_PASSWORD}"
+      LDAP_SEARCH_BASE: "OU=Users,OU=Acme,DC=acme,DC=local"
+      LDAP_ATTRIBUTE_FOR_USERNAME: "sAMAccountName"
+      LDAP_ATTRIBUTE_FOR_MAIL: "mail"
+      LDAP_SEARCH_FILTERS: "(memberOf=CN=GG-AI-Users,OU=Groups,OU=Acme,DC=acme,DC=local)"

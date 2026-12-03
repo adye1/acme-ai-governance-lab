@@ -1,0 +1,7 @@
+# Never commit real generated lab credentials or install secrets
+acme-users.csv
+wazuh-admin.txt
+wazuh-install.out
+*.pfx
+*.pem
+ciso-admin.txt
