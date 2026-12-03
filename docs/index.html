@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Acme AI Governance Lab — case study</title>
+<meta name="description" content="A case study: building a fictional company's AI-governed Active Directory, auditing it against ISO 42001, confirming a live Kerberoasting exploit, and fixing the SIEM's blind spot in the same sitting.">
+<meta property="og:title" content="Acme AI Governance Lab">
+<meta property="og:description" content="I built a fictional company's Active Directory, audited it against ISO/IEC 42001, confirmed a live Kerberoasting exploit, and closed the SIEM's detection gap in the same sitting.">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root{
+    --bg:#f7f5f0; --surface:#ffffff; --surface-2:#eeebe3; --border:#dcd7cb;
+    --ink:#1b2129; --ink-dim:#5b6472; --accent:#1f4d3f; --accent-ink:#ffffff;
+    --critical:#9a3324; --critical-bg:#f6e6e2;
+    --ok:#1f4d3f; --ok-bg:#e4ede8;
+    --warn:#8a5a12; --warn-bg:#f3e8d6;
+    --mono:'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14171c; --surface:#1b1f26; --surface-2:#20252d; --border:#2c323c;
+      --ink:#e8e6e0; --ink-dim:#9aa3af; --accent:#5fcf9f; --accent-ink:#0c1410;
+      --critical:#e08070; --critical-bg:#2c1c1a;
+      --ok:#5fcf9f; --ok-bg:#16241e;
+      --warn:#d9a24b; --warn-bg:#2a2216;
+      color-scheme: dark;
+    }
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif; font-size:16px; line-height:1.6;
+    padding-left:max(16px, env(safe-area-inset-left,0px));
+    padding-right:max(16px, env(safe-area-inset-right,0px));
+  }
+  h1,h2,h3,.display{font-family:'Space Grotesk',system-ui,sans-serif}
+  code, .mono, .stat-num, th, td.num{font-family:var(--mono)}
+
+  .wrap{max-width:860px; margin:0 auto; padding-block:3rem 5rem}
+
+  header.hero{padding-block:2.5rem 2rem; border-bottom:1px solid var(--border)}
+  .kicker{color:var(--ink-dim); font-size:.8rem; letter-spacing:.08em; text-transform:uppercase; margin:0 0 .75rem}
+  h1{font-size:clamp(1.9rem,4.5vw,2.6rem); line-height:1.15; margin:0 0 .9rem; text-wrap:balance}
+  .lede{color:var(--ink-dim); font-size:1.05rem; max-width:62ch; margin:0 0 1.25rem}
+  .meta-row{display:flex; flex-wrap:wrap; gap:.5rem}
+  .pill{font-size:.78rem; padding:.3rem .7rem; border-radius:999px; background:var(--surface-2); border:1px solid var(--border); color:var(--ink-dim)}
+
+  .scope{background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1rem 1.2rem; margin:1.75rem 0; font-size:.93rem; color:var(--ink-dim)}
+  .scope b{color:var(--ink)}
+
+  section{margin-block:3rem}
+  h2{font-size:1.5rem; margin:0 0 1rem}
+  h3{font-size:1.1rem; margin:1.6rem 0 .6rem}
+  p{margin:0 0 1rem}
+
+  .stat-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:1.5rem 0}
+  .stat{background:var(--surface); padding:1.1rem .9rem; min-width:0}
+  .stat-num{font-size:1.7rem; font-weight:600; display:block}
+  .stat-label{color:var(--ink-dim); font-size:.78rem; margin-top:.2rem}
+  @media (max-width:560px){.stat-grid{grid-template-columns:repeat(2,1fr)}}
+
+  .flow{display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:1.5rem 0; font-size:.88rem}
+  .flow .step{background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:.5rem .8rem}
+  .flow .arrow{color:var(--ink-dim)}
+  .flow .step.fixed{border-color:var(--ok); color:var(--ok); font-weight:600}
+
+  table{width:100%; border-collapse:collapse; font-size:.92rem; margin:1rem 0}
+  th{text-align:left; color:var(--ink-dim); font-weight:600; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--border); padding:.5rem .6rem}
+  td{border-bottom:1px solid var(--border); padding:.6rem; vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .tablewrap{overflow-x:auto}
+  .sev{display:inline-block; font-size:.74rem; font-weight:600; padding:.15rem .5rem; border-radius:5px; white-space:nowrap}
+  .sev.high{background:var(--critical-bg); color:var(--critical)}
+  .sev.med{background:var(--warn-bg); color:var(--warn)}
+  .sev.ok{background:var(--ok-bg); color:var(--ok)}
+
+  .diagram{background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:1rem; margin:1.5rem 0; overflow-x:auto}
+  .diagram svg{max-width:100%; height:auto}
+  .diagram figcaption{color:var(--ink-dim); font-size:.82rem; margin-top:.6rem; text-align:center}
+
+  .callout{border-left:3px solid var(--accent); background:var(--surface-2); border-radius:0 8px 8px 0; padding:1rem 1.2rem; margin:1.25rem 0}
+  .callout.fix{border-color:var(--ok)}
+  .callout h3{margin-top:0; color:var(--ok)}
+
+  ul{padding-left:1.2rem; margin:0 0 1rem}
+  li{margin-bottom:.45rem}
+
+  .status-cols{display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin:1.5rem 0}
+  .status-cols div{background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:1rem}
+  .status-cols h4{margin:0 0 .5rem; font-size:.85rem; text-transform:uppercase; letter-spacing:.04em}
+  .status-cols ul{font-size:.88rem; margin:0; padding-left:1.1rem}
+  @media (max-width:640px){.status-cols{grid-template-columns:1fr}}
+
+  footer{border-top:1px solid var(--border); margin-top:3rem; padding-top:1.5rem; color:var(--ink-dim); font-size:.85rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:.75rem}
+  a{color:var(--accent)}
+  .copybtn{font:inherit; font-size:.8rem; background:var(--surface-2); border:1px solid var(--border); color:var(--ink); border-radius:6px; padding:.3rem .6rem; cursor:pointer}
+  .copybtn:hover{background:var(--border)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="hero">
+    <p class="kicker">Case study · AI Governance &amp; Active Directory Security</p>
+    <h1>I built a company, audited it, broke it, and fixed what I found blind to</h1>
+    <p class="lede">A small, fictional company's Active Directory and an AI assistant gated by it — built from scratch, then audited against ISO/IEC 42001, then exploited along one real attack chain to prove the audit's findings weren't just theoretical, then patched and re-verified inside the same sitting.</p>
+    <div class="meta-row">
+      <span class="pill">ISO/IEC 42001</span>
+      <span class="pill">MITRE ATT&amp;CK T1558.003</span>
+      <span class="pill">Active Directory</span>
+      <span class="pill">Wazuh SIEM</span>
+      <span class="pill">Hyper-V / PowerShell</span>
+    </div>
+  </header>
+
+  <div class="scope">
+    <b>Scope and honesty note.</b> This is a self-assessment against a lab I built and own — a fictional company ("Acme Corp") with mock data — run for skills development, not a certified audit or client engagement. The planted weak credentials shown below are deliberate lab flaws, not real ones; the point was to find and fix exactly this kind of exposure. I used Claude throughout as a working partner: it drafted the first pass of the PowerShell and this writeup, and caught bugs I'd introduced; I ran every command myself, diagnosed every failure, and made the calls on what to score and what not to actually test. The GitHub history is co-authored on purpose. <a href="https://github.com/adye1/acme-ai-governance-lab" target="_blank" rel="noopener">Full build scripts, audit report and findings register on GitHub →</a>
+  </div>
+
+  <section>
+    <h2>Why build a company just to attack it</h2>
+    <p>Most AI governance work is paperwork — policies, risk registers, statements of applicability. I wanted to practice the part that paperwork alone doesn't test: whether the controls actually hold when someone with no special access tries to walk through them. So I built a small company, not a slide about one — a domain controller, a file server, two workstations, an AI assistant gated by directory group membership, and a SIEM watching all of it — and then audited it the way I'd want a real environment audited: read-only first, then one controlled, live exploitation attempt to see if the paper findings were real.</p>
+  </section>
+
+  <section>
+    <h2>At a glance</h2>
+    <div class="stat-grid">
+      <div class="stat"><span class="stat-num">14</span><span class="stat-label">findings documented</span></div>
+      <div class="stat"><span class="stat-num">1</span><span class="stat-label">attack chain confirmed live</span></div>
+      <div class="stat"><span class="stat-num">~22s</span><span class="stat-label">detection time after the fix</span></div>
+      <div class="stat"><span class="stat-num">0 → 1</span><span class="stat-label">SIEM rules for this technique</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What exists in the environment</h2>
+    <div class="tablewrap">
+      <table>
+        <tr><th>Layer</th><th>Implementation</th></tr>
+        <tr><td>Identity</td><td>Windows Server 2022 domain controller, OU structure by department, 19 users and service accounts</td></tr>
+        <tr><td>Hardening</td><td>Registry-based baseline GPO — LLMNR disabled, SMB signing required, NTLMv2-only, PowerShell script-block logging</td></tr>
+        <tr><td>File services</td><td>Department shares on a Windows file server, NTFS ACLs scoped to AD groups</td></tr>
+        <tr><td>Endpoints</td><td>Two Windows 11 workstations — one inside the baseline, one deliberately left outside it</td></tr>
+        <tr><td>AI assistant</td><td>Open WebUI + a local LLM (Ollama, no cloud calls), signing in against the directory over LDAP, gated by group membership</td></tr>
+        <tr><td>Monitoring</td><td>Wazuh SIEM, agents on every Windows host, one custom detection rule added mid-audit</td></tr>
+      </table>
+    </div>
+
+    <figure class="diagram">
+      <pre class="mermaid">
+flowchart LR
+    DC01["DC01\nDomain Controller"]
+    FS01["FS01\nFile Server"]
+    WS01["WS01\nWorkstation (hardened)"]
+    WS02["WS02\nWorkstation (Unmanaged OU)"]
+    WAZUH["WAZUH\nSIEM"]
+    WEBUI["AcmeBot\n(Open WebUI)"]
+    OLLAMA["Local LLM\n(Ollama)"]
+
+    WS01 --- DC01
+    WS02 -. "no baseline GPO" .-> DC01
+    FS01 --- DC01
+    WEBUI -- "LDAP bind, read-only" --> DC01
+    WEBUI --> OLLAMA
+    DC01 -- "Security log" --> WAZUH
+    FS01 -- "Security log" --> WAZUH
+    WS01 -- "Security log" --> WAZUH
+    WS02 -. "thinner logging" .-> WAZUH
+      </pre>
+      <figcaption>Five hosts, one deliberately left outside the hardening baseline to test whether the audit would catch it.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>The headline finding: a chain I didn't just theorize, I walked</h2>
+    <p>The audit raised findings the usual way — reviewing AD group membership, GPO coverage, share permissions, and the AI assistant's access gate. One chain stood out enough to test for real, from an ordinary employee's vantage point, with no admin rights used in the attacking step:</p>
+
+    <figure class="diagram">
+      <pre class="mermaid">
+flowchart TD
+    A["Ordinary Support employee\nno admin rights"] -->|"reads an open file share"| B["Finds a service account's\ncredentials in a text file"]
+    A -->|"OR requests a Kerberos ticket\n(no privilege needed)"| C["Ticket using RC4 encryption\n— crackable offline"]
+    B --> D["That service account sits in\nBackup Operators"]
+    C --> D
+    D -.->|"not executed in this lab"| E["Backup Operators can read\nthe AD database directly"]
+    E -.-> F["Full domain compromise"]
+      </pre>
+      <figcaption>Solid arrows: executed live and confirmed in the Windows Security log. Dashed arrows: assessed by group membership, intentionally not executed against the lab's only domain controller.</figcaption>
+    </figure>
+
+    <p>The ticket request happened from an ordinary workstation, as the ordinary account, and Windows logged it in full detail — timestamp, requesting account, target service, and an encryption type of <code>0x17</code> (RC4), the signature of a Kerberoastable account. That ticket is crackable offline, with no further contact with the domain required.</p>
+
+    <div class="callout">
+      <h3>What made it worse</h3>
+      <p>The SIEM didn't alert on any of it. Out of the box, Wazuh discards events that don't match an existing rule — and there was no rule for this technique (Kerberoasting, <span class="mono">MITRE ATT&amp;CK T1558.003</span>). Windows saw everything. The SIEM saw nothing.</p>
+    </div>
+
+    <div class="callout fix">
+      <h3>What I did next, in the same sitting</h3>
+      <div class="flow">
+        <span class="step">Enabled archive logging</span><span class="arrow">→</span>
+        <span class="step">Wrote a custom detection rule</span><span class="arrow">→</span>
+        <span class="step">Re-ran the identical attack</span><span class="arrow">→</span>
+        <span class="step fixed">Alert fired in ~22 seconds</span>
+      </div>
+      <p>I enabled Wazuh's archive logging, which was off by default (unmatched events aren't even retained for later hunting), wrote a rule that fires on a Kerberos ticket request using RC4 encryption against a non-machine, non-krbtgt account, restarted the manager, and repeated the exact same attack step. The dashboard showed the alert about 22 seconds after the request.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>What else the audit found</h2>
+    <p>Thirteen further findings, scored by likelihood × impact and mapped to ISO/IEC 42001 clauses and Annex A controls. The highest-priority items:</p>
+    <div class="tablewrap">
+      <table>
+        <tr><th>Finding</th><th>Severity</th><th>ISO 42001</th></tr>
+        <tr><td>Cleartext credentials for a privileged service account, left in an open file share</td><td><span class="sev high">25 / 25</span></td><td>A.4, A.6, A.7</td></tr>
+        <tr><td>That same service account: Kerberoastable, in Backup Operators, non-expiring password</td><td><span class="sev high">20 / 25</span></td><td>A.4, A.6</td></tr>
+        <tr><td>A former employee still enabled as a Domain Admin</td><td><span class="sev high">15 / 25</span></td><td>A.4, A.9</td></tr>
+        <tr><td>AD's AI-admin group isn't enforced by the application — role separation exists on paper only</td><td><span class="sev med">12 / 25</span></td><td>A.3, A.5, A.9</td></tr>
+        <tr><td>The AI assistant's LDAP sign-in is unencrypted (port 389)</td><td><span class="sev med">12 / 25</span></td><td>A.6, A.7</td></tr>
+        <tr><td>Every domain user can RDP into the file server</td><td><span class="sev med">12 / 25</span></td><td>A.4, A.9</td></tr>
+      </table>
+    </div>
+    <p>Positive results were recorded too, deliberately, not just the gaps: the password and lockout policy met the baseline and was observed working; the AI assistant's access gate correctly admitted an authorized group member and refused an unauthorized one; department shares were properly scoped by NTFS to their own AD group. An audit that only lists failures isn't more credible — it's just less useful.</p>
+  </section>
+
+  <section>
+    <h2>Status</h2>
+    <div class="status-cols">
+      <div>
+        <h4 style="color:var(--ok)">Done</h4>
+        <ul>
+          <li>All 5 hosts built and domain-joined</li>
+          <li>Baseline GPO verified hardened vs. unmanaged</li>
+          <li>AI access gate tested both directions</li>
+          <li>14 findings documented with evidence</li>
+          <li>Detection gap remediated and re-verified</li>
+        </ul>
+      </div>
+      <div>
+        <h4 style="color:var(--warn)">In progress</h4>
+        <ul>
+          <li>Rotating the planted weak credentials</li>
+          <li>Closing the remaining 13 findings</li>
+          <li>Scoring audit coverage against the lab's own answer key</li>
+        </ul>
+      </div>
+      <div>
+        <h4 style="color:var(--ink-dim)">Planned</h4>
+        <ul>
+          <li>LDAPS instead of cleartext LDAP</li>
+          <li>Group-managed service account (gMSA)</li>
+          <li>Rules for password spraying, AS-REP roasting</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Why this, for an AI Security Manager role</h2>
+    <p>Governing an AI system means governing everything it's plugged into — in this case, an Active Directory with the usual real-world mess of stale accounts, weak service credentials, and shares nobody's reviewed. This project was built to show that loop end to end: write the policy, build the thing it governs, test whether the controls actually hold, and when a gap turns up in the monitoring itself, fix it and prove the fix — in the same sitting, not as a follow-up ticket.</p>
+  </section>
+
+  <footer>
+    <span>Built and audited by Adam Dye — CISSP, CISM, AAISM, CRISC, CCSP</span>
+    <span>
+      <a href="https://github.com/adye1/acme-ai-governance-lab" target="_blank" rel="noopener">GitHub repository</a> ·
+      <button class="copybtn" id="copyLink" type="button">Copy link to this page</button>
+    </span>
+  </footer>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'base',
+    securityLevel: 'loose'
+  });
+
+  document.getElementById('copyLink').addEventListener('click', async () => {
+    const btn = document.getElementById('copyLink');
+    const original = btn.textContent;
+    try {
+      await navigator.clipboard.writeText(location.href);
+      btn.textContent = 'Copied';
+    } catch (e) {
+      try {
+        const r = document.createRange(); r.selectNode(document.body);
+        window.getSelection().removeAllRanges(); window.getSelection().addRange(r);
+        btn.textContent = 'Press Ctrl+C';
+      } catch (e2) { btn.textContent = 'Copy failed'; }
+    }
+    setTimeout(() => { btn.textContent = original; }, 1600);
+  });
+</script>
+</body>
+</html>
